@@ -26,6 +26,9 @@ pub const LIVE_TICKS: u32 = 20;
 const EXIT_DELAY: u32 = 15;
 /// Frames the start menu gets to lay out before its picture.
 const MENU_FRAMES: u32 = 30;
+/// Frames the battle stays paused before the live ticks run. Metal compiles
+/// shaders lazily, so without this the picture is taken before anything is drawn.
+const WARMUP_FRAMES: u32 = 120;
 
 #[derive(Resource, Clone)]
 pub struct Shot {
@@ -120,13 +123,16 @@ fn setup(shot: Res<Shot>, sim: Res<Sim>, mut sel: ResMut<Selection>, mut q: Quer
 fn capture(
     mut commands: Commands,
     shot: Res<Shot>,
-    sim: Option<Res<Sim>>,
+    sim: Option<ResMut<Sim>>,
     mut frames: Local<u32>,
     mut taken: Local<Option<u32>>,
     mut exit: MessageWriter<AppExit>,
 ) {
     *frames += 1;
-    let ready = sim.map_or(*frames >= MENU_FRAMES, |sim| sim.world.tick >= shot.tick);
+    let ready = sim.map_or(*frames >= MENU_FRAMES, |mut sim| {
+        sim.paused = *frames < WARMUP_FRAMES;
+        sim.world.tick >= shot.tick
+    });
     match *taken {
         None if ready => {
             commands
